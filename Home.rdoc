@@ -1,14 +1,14 @@
-**Lets start deploying pods using Kubernetes**
+((*Lets start deploying pods using Kubernetes*))
 
 Before we start deploying the pods, we should have few docker images in our repository and try to pull these images from that repository.
 
 Please use the following link to create docker images.
 
-Prerequisites:
+((*Prerequisites:*))
 1) User should have docker hub login.
 2) Docker engine and Kubernetes should be running in the VM/Baremetal.
 
-**Docker Login**
+Docker Login
 
 root@megam-2:~# docker login
 
@@ -24,17 +24,16 @@ Login Succeeded
 
 root@megam-2:~# cat ~/.docker/config.json
 
-(({{}))
-	(({"auths": {}))
-		(({"https://index.docker.io/v1/": {}))
-			(({"auth": "cHJhYmh1ZG9zczp0ZWNobTEyMyQ="}))
-		(({}}))
-	(({},}))
-	(({"HttpHeaders": {}))
-		(({"User-Agent": "Docker-Client/17.12.1-ce (linux)"}))
-	(({}}))
-(({}}))
-
+{
+	"auths": {
+		"https://index.docker.io/v1/": {
+			"auth": "cHJhYmh1ZG9zczp0ZWNobTEyMyQ="
+		}
+	},
+	"HttpHeaders": {
+		"User-Agent": "Docker-Client/17.12.1-ce (linux)"
+	}
+}
 
 ################Now Create a Secret in the cluster that holds your authorization token############
 
@@ -44,7 +43,7 @@ secret "regcred" created
 
 ############Inspecting the Secret regcred##########
 
-root@megam-2:~# **kubectl get secret regcred --output=yaml**
+root@megam-2:~# kubectl get secret regcred --output=yaml
 
 apiVersion: v1
 data:
@@ -105,7 +104,7 @@ Events:
   Normal   Scheduled              2m                default-scheduler  Successfully assigned private-reg to megam-1
   Normal   SuccessfulMountVolume  2m                kubelet, megam-1   MountVolume.SetUp succeeded for volume "default-token-5hsdx"
   Normal   Pulling                42s (x4 over 2m)  kubelet, megam-1   pulling image "techm-apache-server"
-  Warning  Failed                 41s (x4 over 2m)  kubelet, megam-1   **Failed to pull image "techm-apache-server": rpc** error: code = Unknown desc = Error response from daemon: repository techm-apache-server not found: does not exist or no pull access
+  Warning  Failed                 41s (x4 over 2m)  kubelet, megam-1   Failed to pull image "techm-apache-server": rpc error: code = Unknown desc = Error response from daemon: repository techm-apache-server not found: does not exist or no pull access
   Warning  Failed                 41s (x4 over 2m)  kubelet, megam-1   Error: ErrImagePull
   Normal   BackOff                29s (x6 over 2m)  kubelet, megam-1   Back-off pulling image "techm-apache-server"
   Warning  Failed                 29s (x6 over 2m)  kubelet, megam-1   Error: ImagePullBackOff

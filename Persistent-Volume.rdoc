@@ -187,7 +187,7 @@ Let us now try deleting the Pod and check if we still have the sample file in th
  root@megam-1:~# kubectl delete pod apache-server-deployment
  pod "apache-server-deployment" deleted
 
-Lets verify is the pod got deleted.
+Lets verify if the pod got deleted.
 
  root@megam-1:~# kubectl get pods
  NAME                                READY     STATUS    RESTARTS   AGE

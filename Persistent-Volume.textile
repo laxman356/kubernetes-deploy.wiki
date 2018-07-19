@@ -1,0 +1,19 @@
+# Introduction
+
+Previously we created Pod without attaching volume to it. If we do not attach the volume, the data will be stored locally in the container and when the pod gets deleted all the data will be lost. If we attach persistent volume to the Pod and when the pod gets deleted, the data stored is not lost as its stored in the mount volume of the bare metal/VM and not in the container.
+
+## Step 1
+
+**Persistent Volume Creation:**
+Let us see the current configuration
+
+_root@megam-1:~# kubectl get pv_
+
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS    CLAIM                                         STORAGECLASS   REASON    AGE
+pod-pv-volume                              10Gi       RWO            Delete           Bound     default/pod-pv-claim                          manual                   24m
+pvc-725a7d24-4fd9-11e8-a119-002590fd38cc   2Gi        RWO            Delete           Bound     openstack/glance-images                       general                  75d
+pvc-917e7dfa-4fd7-11e8-a119-002590fd38cc   5Gi        RWO            Delete           Bound     openstack/mysql-data-mariadb-0                general                  75d
+pvc-b8fa9a29-4fd7-11e8-a119-002590fd38cc   256Mi      RWO            Delete           Bound     openstack/rabbitmq-data-rabbitmq-rabbitmq-0   general                  75d
+
+
+Please use the following yaml file to create a persistent volume.

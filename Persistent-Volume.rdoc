@@ -1,0 +1,239 @@
+= Introduction
+
+Previously we created Pod without attaching volume to it. If we do not attach the volume, the data will be stored locally in the container and when the pod gets deleted all the data will be lost. If we attach persistent volume to the Pod and when the pod gets deleted, the data stored is not lost as its stored in the mount volume of the bare metal/VM and not in the container.
+
+We are going to follow the following steps to assign persistent volume to the deployed pod.
+1) Creating Persistent Volume.
+2) Claiming persistent Volume.
+3) Assigning the claimed volume to the Pod.
+
+== Step 1
+
+((*Persistent Volume Creation:*))
+Let us see the current configuration
+
+root@megam-1:~# kubectl get pv
+
+ NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS    CLAIM                                         
+ STORAGECLASS   REASON    AGE
+ pvc-725a7d24-4fd9-11e8-a119-002590fd38cc   2Gi        RWO            Delete           Bound     openstack/glance-images                       
+ general                  75d
+ pvc-917e7dfa-4fd7-11e8-a119-002590fd38cc   5Gi        RWO            Delete           Bound     openstack/mysql-data- 
+ mariadb-0                general                  75d
+ pvc-b8fa9a29-4fd7-11e8-a119-002590fd38cc   256Mi      RWO            Delete           Bound     openstack/rabbitmq-data- 
+ rabbitmq-rabbitmq-0   general                  75d
+
+Please use the following pod_pv.yaml file to create a persistent volume.
+
+ kind: PersistentVolume
+ apiVersion: v1
+ metadata:
+   name: test-pv-volume
+   labels:
+     type: local
+ spec:
+   storageClassName: general
+   capacity:
+     storage: 10Gi
+   accessModes:
+     - ReadWriteOnce
+   persistentVolumeReclaimPolicy: Delete
+   hostPath:
+     path: "/mnt/pod_storage"
+
+In the above code as we mentioned the host path as "/mnt/pod_storage", lets create the path on the bare metal.
+
+ mkdir /mnt/pod_storage
+
+From the above pod_pv.yaml file, we are assigning 10 GB storage to that particular path.
+
+Execute the following command to create Persistent Volume.
+
+  kubectl create -f pod_pv.yaml.
+
+Now lets check if the Persistent Volume got created.
+
+ root@megam-1:~# kubectl get pv
+
+ NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS      CLAIM                                         
+ STORAGECLASS   REASON    AGE
+ pvc-725a7d24-4fd9-11e8-a119-002590fd38cc   2Gi        RWO            Delete           Bound       openstack/glance-images                       
+ general                  75d
+ pvc-917e7dfa-4fd7-11e8-a119-002590fd38cc   5Gi        RWO            Delete           Bound       openstack/mysql-data- 
+ mariadb-0                general                  75d
+ pvc-b8fa9a29-4fd7-11e8-a119-002590fd38cc   256Mi      RWO            Delete           Bound       openstack/rabbitmq- 
+ data-rabbitmq-rabbitmq-0   general                  75d
+ test-pv-volume                             10Gi       RWO            Delete           Available                                                 
+ manual                   5s
+
+We can see Persistent Volume test-pv-volume is created with capacity of 10 GB and is status is available which means its not claimed yet.
+
+== Step 2
+
+Now we need to claim the created Persistent Volume and the sample claim yaml is shown below. 
+
+pod_pv_claim.yaml
+
+ kind: PersistentVolumeClaim
+ apiVersion: v1
+ metadata:
+   name: test-pv-claim
+ spec:
+   storageClassName: general
+   accessModes:
+     - ReadWriteOnce
+   resources:
+     requests:
+       storage: 5Gi
+
+Execute the following command to claim the Persistent Volume.
+
+ kubectl create -f pod_pv_claim.yaml
+
+The Persistent volume is now claimed and can be seen below.
+
+ root@megam-1:~# kubectl get pv
+
+ NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS    CLAIM                                         
+ STORAGECLASS   REASON    AGE
+ pvc-725a7d24-4fd9-11e8-a119-002590fd38cc   2Gi        RWO            Delete           Bound     openstack/glance-images                       
+ general                  75d
+ pvc-917e7dfa-4fd7-11e8-a119-002590fd38cc   5Gi        RWO            Delete           Bound     openstack/mysql-data- 
+ mariadb-0                general                  75d
+ pvc-b8fa9a29-4fd7-11e8-a119-002590fd38cc   256Mi      RWO            Delete           Bound     openstack/rabbitmq-data- 
+ rabbitmq-rabbitmq-0   general                  75d
+ test-pv-volume                             10Gi       RWO            Delete           Bound     default/test-pv-claim                         
+ general                  5m
+
+Now the status for the Persistent volume test-pv-volume is now claimed and the status is Bound to test-pv-claim.
+
+Now we need to Assign this claimed volume to the Pod which is shown in step 3.
+
+== Step 3
+
+The following sample yaml file apache-server-pod.yaml  will be used to assign the Persistent Volume to the pod at the time of creating the Pod.
+
+ apiVersion: v1
+ kind: Pod
+ metadata:
+   name: apache-server-deployment
+   labels:
+     name: apache-server
+ spec:
+   containers:
+   - name: private-reg-container
+     image: prabhudoss/techm:techm-apache-server
+     ports:
+     - containerPort: 80
+     volumeMounts:
+     - name: hostvol
+       mountPath: /mnt/samplevol
+   volumes:
+     - name: hostvol
+       persistentVolumeClaim:
+         claimName: test-pv-claim
+   imagePullSecrets:
+   - name: regcred
+
+Execute the above apache-server-pod.yaml file to create the Pod.
+The mountPath in the yaml file is the one where we need to write the data. The data written in that path which is in the container will also be stored in /mnt/pod_storage which is the path of the bare metal.
+
+Execute the yaml file using the following command.
+ kubectl create -f apache-server-pod.yaml.
+
+The pod will be created and can be checked by the following command.
+ root@megam-1:~# kubectl get pods
+
+This will give the following output.
+ NAME                                READY     STATUS    RESTARTS   AGE
+ apache-server-deployment            1/1       Running   0          4h
+
+Now we need to check if the files written in the container are getting stored in the bare metal or not.
+
+Execute the following commands
+
+ root@megam-1:~# kubectl exec -it apache-server-deployment -- bash
+ root@apache-server-deployment:/# cd /mnt/samplevol/ 
+ root@apache-server-deployment:/mnt/samplevol# ls -lrt
+ total 0
+ root@apache-server-deployment:/mnt/samplevol# touch sample_file 
+ root@apache-server-deployment:/mnt/samplevol# ls -lrt
+ total 0
+ -rw-r--r-- 1 root root 0 Jul 19 07:30 sample_file
+
+So now we created a sample file in the container.
+Lets now go to the mount volume of the Bare metal and check if we have the same.
+
+ root@megam-1:~# cd /mnt/pod_storage/
+ root@megam-1:/mnt/pod_storage# ls -lrt
+ total 0
+ -rw-r--r-- 1 root root 0 Jul 19 00:30 sample_file
+
+So we see the sample file that was created in the container is also stored in Bare metal mount path.
+
+Let us now try deleting the Pod and check if we still have the sample file in the mount volume of Bare metal.
+
+ root@megam-1:~# kubectl get pods
+ NAME                                READY     STATUS    RESTARTS   AGE
+ apache-deployment-ccb776765-crkvc   1/1       Running   0          13h
+ apache-deployment-ccb776765-lgncv   1/1       Running   0          13h
+ apache-deployment-ccb776765-vtbtw   1/1       Running   0          13h
+ apache-server-deployment            1/1       Running   0          4h
+ nginx-deployment-6c54bd5869-c5jmj   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-sv8wq   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-tqz54   1/1       Running   0          13h
+
+
+ root@megam-1:~# kubectl delete pod apache-server-deployment
+ pod "apache-server-deployment" deleted
+
+Lets verify is the pod got deleted.
+
+ root@megam-1:~# kubectl get pods
+ NAME                                READY     STATUS    RESTARTS   AGE
+ apache-deployment-ccb776765-crkvc   1/1       Running   0          13h
+ apache-deployment-ccb776765-lgncv   1/1       Running   0          13h
+ apache-deployment-ccb776765-vtbtw   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-c5jmj   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-sv8wq   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-tqz54   1/1       Running   0          13h
+
+Pod apache-server-deployment is now deleted and will now make sure that the created file sample_file is still there in Bare metal mounted path.
+
+ root@megam-1:~# cd /mnt/pod_storage/
+ root@megam-1:/mnt/pod_storage# ls -lrt
+ total 0
+ -rw-r--r-- 1 root root 0 Jul 19 00:30 sample_file
+
+We now see that even though container/pod got deleted, the created file still exists on Bare metal.
+
+Now lets create the same pod again and check if the file can be retained back to the container.
+
+ root@megam-1:~# kubectl create -f apache-server-pod.yaml 
+ pod "apache-server-deployment" created
+
+ root@megam-1:~# kubectl get pods
+ NAME                                READY     STATUS    RESTARTS   AGE
+ apache-deployment-ccb776765-crkvc   1/1       Running   0          13h
+ apache-deployment-ccb776765-lgncv   1/1       Running   0          13h
+ apache-deployment-ccb776765-vtbtw   1/1       Running   0          13h
+ apache-server-deployment            1/1       Running   0          11s
+ nginx-deployment-6c54bd5869-c5jmj   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-sv8wq   1/1       Running   0          13h
+ nginx-deployment-6c54bd5869-tqz54   1/1       Running   0          13h
+
+The pod apache-server-deployment is now created and lets open the bash and check if the container gets back the file that was created in the previous deleted container/pod.
+
+ root@megam-1:~# kubectl exec -it apache-server-deployment -- bash
+ root@apache-server-deployment:/# cd /mnt/samplevol/
+ root@apache-server-deployment:/mnt/samplevol# ls -lrt
+ total 0
+ -rw-r--r-- 1 root root 0 Jul 19 07:30 sample_file
+
+Hurray!!!! We got back the file to the new container.
+
+=== Conclusion:
+Now we can conclude that with the help of persistent volume, the containers are accessing the files that are stored in the host (Bare Metal or VM) and are not volatile whenever the Pod or Container gets deleted.
+
+There are many other Persistent Volume storage way. Please go thru the Kubernetes document for extra info from the link below.
+ https://kubernetes.io/docs/concepts/storage/volumes/
